@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulations usinage CNC</title>
+<meta name="claude:search" content="Simulateur animé de cinq programmes CNC Heidenhain : trois pièces en tournage (axe, axe gauche, galet) et deux phases de fraisage d'une embase. On choisit une pièce, on lance, met en pause ou avance bloc par bloc, et on voit l'outil enlever la matière, avec les cotes machine et le listing surligné. L'ensemble ressemble au pupitre d'une machine-outil, avec une fenêtre d'usinage sombre, en coupe pour le tournage et en vue de dessus pour le fraisage.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceeea,#151718);--ink:light-dark(#141618,#e9ebe8);--mut:light-dark(#5b6066,#a3a8ac);--body:light-dark(#d8dbd5,#232628);--frame:light-dark(#b4b8b1,#3a3e41);--card:light-dark(#ffffff,#1d2022);--line:light-dark(#c3c7c0,#363a3d);--acc:#ff5b14;--go:#00a86b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.05;font-weight:600;margin:0}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:16px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px "IBM Plex Sans",sans-serif;cursor:pointer}
+button:focus-visible,input:focus-visible,.lst:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding-bottom:8px}
+h1{font-size:clamp(30px,4.6vw,46px)}
+.sub{color:var(--mut);margin:10px 0 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.tabs button{border-radius:999px;padding:0 16px;display:flex;align-items:center;gap:8px}
+.tabs button small{font-weight:400;color:var(--mut);font-size:13px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button[aria-pressed=true] small{color:inherit;opacity:.75}
+</style>
+<header class="band">
+<div class="wrap">
+<h1>Simulations d'usinage CNC</h1>
+<p class="sub">Cinq programmes Heidenhain : trois pièces en tournage et deux phases de fraisage. Choisis une pièce.</p>
+<nav class="tabs" id="tabs" aria-label="Programmes"></nav>
+</div>
+</header>
+
+<style>
+.ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:14px}
+.ptitle h2{margin:0}
+.ptitle p{margin:0;color:var(--mut)}
+.mach{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);background:var(--body);border:1px solid var(--line);border-radius:18px;padding:14px}
+@media(min-width:980px){.mach{grid-template-columns:minmax(0,1fr) 330px}}
+.left{display:grid;gap:12px;align-content:start}
+.win{background:#0f1113;border:6px solid var(--frame);border-radius:14px;overflow:hidden}
+#cv{display:block;width:100%;height:320px}
+.ph{display:flex;gap:8px;padding:10px 12px 12px;color:#aeb4b9;font-size:13px}
+.ph>div{flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph span{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tr{height:6px;background:#262a2e;border-radius:3px;margin-top:6px;overflow:hidden}
+.tr i{display:block;height:100%;width:0}
+.side{display:grid;gap:12px;align-content:start}
+.dro{background:#121518;color:#e8eaec;border-radius:12px;padding:12px 14px}
+.ax{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;align-items:baseline;font-size:clamp(22px,2.4vw,27px);line-height:1.3}
+.ax b{font-weight:500;color:#8c949a;font-size:15px}
+.ax small{font-size:13px;color:#8c949a}
+.st{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:10px 0 0;padding-top:10px;border-top:1px solid #2a2f33;font-size:13px;font-family:"IBM Plex Sans",sans-serif}
+.st dt{color:#8c949a}.st dd{margin:0;color:#e8eaec}
+.on-led{color:#3fd69b!important}.off-led{color:#8c949a!important}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#go{background:var(--go);border-color:var(--go);color:#fff}
+#hold{background:var(--acc);border-color:var(--acc);color:#fff}
+.ctl{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.ctl label{display:flex;align-items:center;gap:10px}
+.ctl input[type=range]{flex:1;accent-color:var(--acc);height:28px}
+.ctl input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.lst{position:relative;background:#121518;color:#c4c9cd;border-radius:12px;height:220px;overflow:auto;font:13px/1.6 "IBM Plex Mono",monospace;padding:6px 0}
+.lst div{padding:0 10px;white-space:pre;cursor:pointer}
+.lst div:hover{background:#1e2327}
+.lst div.on,.lst div.on:hover{background:var(--acc);color:#fff}
+.lst .no{display:inline-block;width:3.2em;color:#6d757c}
+.lst .on .no{color:#ffe1d3}
+.hint{font-size:13px;color:var(--mut);margin:0}
+</style>
+<section class="band" style="padding-top:12px">
+<div class="wrap">
+<div class="ptitle"><h2 id="ptl">Chargement des programmes…</h2><p id="psub"></p></div>
+<div class="mach">
+<div class="left">
+<div class="win">
+<canvas id="cv" aria-label="Vue d'usinage : brut, outil et trajectoires"></canvas>
+<div class="ph" id="ph"></div>
+</div>
+<div class="lst" id="lst" tabindex="0" aria-label="Listing du programme"></div>
+<p class="hint">Clique sur une ligne du listing pour y placer la simulation.</p>
+</div>
+<div class="side">
+<div class="dro mono">
+<div class="ax"><b id="l1">X</b><span id="v1">0,000</span><small id="u1">rayon</small></div>
+<div class="ax"><b id="l2">Ø</b><span id="v2">0,000</span><small id="u2">mm</small></div>
+<div class="ax"><b id="l3">Z</b><span id="v3">0,000</span><small>mm</small></div>
+<dl class="st">
+<dt>Outil</dt><dd id="dt">—</dd>
+<dt>Opération</dt><dd id="dop">—</dd>
+<dt>Mode</dt><dd id="dm">—</dd>
+<dt>Broche</dt><dd id="dsp">—</dd>
+<dt>Arrosage</dt><dd id="dc">—</dd>
+<dt>Avancement</dt><dd id="dpc">0 %</dd>
+</dl>
+</div>
+<div class="btns">
+<button id="go" type="button">Départ cycle</button>
+<button id="hold" type="button">Pause</button>
+<button id="step" type="button">Bloc suivant</button>
+<button id="rst" type="button">Retour début</button>
+</div>
+<div class="ctl">
+<label for="spd">Vitesse <input type="range" id="spd" min="0.25" max="8" step="0.25" value="2"><span id="spdv" class="mono">×2</span></label>
+<label for="trail"><input type="checkbox" id="trail" checked> Afficher les trajectoires</label>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<style>
+.ops{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.op{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.op h3{margin:0 0 4px;font-size:19px}
+.op .tl{color:var(--mut);font-size:14px;margin:0 0 12px}
+.op .big{font-size:36px;font-weight:600;line-height:1;margin:0 0 4px}
+.op .bl{font-size:14px;color:var(--mut);margin:0 0 12px}
+.op p{margin:0}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px}
+</style>
+<section class="band" style="padding-top:8px">
+<div class="wrap">
+<h2 id="opt">Les opérations</h2>
+<div class="ops" id="ops"></div>
+</div>
+</section>
+
+<style>
+.part{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.part{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+.pfw{background:#0f1113;border:6px solid var(--frame);border-radius:14px;overflow:hidden}
+#pf{display:block;width:100%;height:280px}
+.feat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0;display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:8px 16px;align-content:start}
+.feat dt{color:var(--mut)}.feat dd{margin:0;font-weight:600}
+@media(max-width:520px){.feat{grid-template-columns:minmax(0,1fr)}.feat dd{margin-bottom:6px}}
+.notes{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:18px}
+.notes p{margin:0;color:var(--mut);font-size:15px}
+.notes b{color:var(--ink);font-weight:600}
+</style>
+<section class="band" style="padding-top:8px">
+<div class="wrap">
+<h2 id="pft">La pièce obtenue</h2>
+<div class="part">
+<div class="pfw"><canvas id="pf" aria-label="Rendu de la pièce finie"></canvas></div>
+<dl class="feat" id="feat"></dl>
+</div>
+<div class="notes" id="notes"></div>
+</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const num=t=>parseFloat(String(t).replace(',','.'));
+const fr=(v,d)=>{const s=v.toFixed(d).replace('.',',');return /^-0,0*$/.test(s)?s.slice(1):s;};
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const PAL=['#e8662f','#3b82d6','#14a37f','#8b5cf6','#d4a017'];
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const OPN={'EBAUCHE PARAXIALE':'Ébauche','CONTOURNAGE':'Finition','GORGE':'Gorges','PERCAGE':'Perçage','SURFACAGE':'Surfaçage','RAINURAGE':'Rainurage','DETOURAGE':'Détourage'};
+const DZ=0.05,RES=0.25;
+const PROGS_TXT={"AXE.txt": "0 BEGIN PGM AXE MM\n1 CYCL DEF 247 INIT. PT DE REF. ~\n    Q339=1 ;NUMERO POINT REF.\n2 BLK FORM 0.1 Z X-15 Y-15 Z-100\n3 BLK FORM 0.2 X15 Y15 Z0\n\n4 * - V35 RHOMBIQUE GAUCHE TOURNAGE EXTERIEUR R 0,4 IC 12,7\n5 TOOL CALL 9 Y S35\n6 TOOL DEF 10\n7 M4\n8 * -   EBAUCHE PARAXIALE\n9 M136\n10 L X13,075 R0 FMAX\n11 L Z2 FMAX\n12 L Y0 FMAX\n13 M8\n14 L Z-14,5 F0,2\n15 L X15\n16 L X16,414 Z-13,086\n17 L Z2 FMAX\n18 L X11,15 FMAX\n19 L Z-14,5\n20 L X13,075\n21 L X14,489 Z-13,086\n22 L Z2 FMAX\n23 L X9,225 FMAX\n24 L Z-14,5\n25 L X11,15\n26 L X12,564 Z-13,086\n27 L Z2 FMAX\n28 L X7,3 FMAX\n29 L Z-14,5\n30 L X9,225\n31 L X10,639 Z-13,086\n32 L Z2 FMAX\n33 L X5,375 FMAX\n34 L Z-14,5\n35 L X7,3\n36 L X8,714 Z-13,086\n37 L Z2 FMAX\n38 L X3,45 FMAX\n39 L Z-14,5\n40 L X5,375\n41 L X6,789 Z-13,086\n42 L Z2 FMAX\n43 L X1,525 FMAX\n44 L Z-14,5\n45 L X3,45\n46 L X4,864 Z-13,086\n47 L Z2 FMAX\n48 L X-0,4 FMAX\n49 L Z-14,5\n50 L X1,525\n51 L X2,939 Z-13,086\n52 L Z-10,772 FMAX\n53 L Z2 FMAX\n54 L X13,5 FMAX\n55 L Z-32,5\n56 L X15\n57 L X16,414 Z-31,086\n58 L Z2 FMAX\n59 L X12 FMAX\n60 L Z-32,5\n61 L X13,5\n62 L X14,914 Z-31,086\n63 L Z2 FMAX\n64 L X10,5 FMAX\n65 L Z-32,5\n66 L X12\n67 L X13,414 Z-31,086\n68 L X13,5 Z2 FMAX\n69 L Z-59,5\n70 L X15\n71 L X16,414 Z-58,086\n72 L Z2 FMAX\n73 L X12 FMAX\n74 L Z-59,5\n75 L X13,5\n76 L X14,914 Z-58,086\n77 L Z2 FMAX\n78 L X10,5 FMAX\n79 L Z-59,5\n80 L X12\n81 L X13,414 Z-58,086\n82 M9\n83 L Z-55,9 FMAX\n84 L X25 FMAX\n85 L Z-12,5 FMAX\n86 L X0 FMAX M91\n87 L Z0 FMAX M91\n88 M5\n\n89 * - L-GORGE RECTANGULAIRE EXTERIEURE GAUCHE L2 RL0 RR0\n90 TOOL CALL 10 Y S51\n91 TOOL DEF 11\n92 M4\n93 * -   GORGE\n94 L X12 FMAX\n95 L X14,5 FMAX\n96 L Z-20 FMAX\n97 L X12 Y0 FMAX\n98 M8\n99 L X8 F0,2\n100 CYCL DEF 9.0 TEMPORISATION\n101 CYCL DEF 9.1 TEMPO. 1,767\n102 L X12 FMAX\n103 L Z-36 FMAX\n104 L X8\n105 CYCL DEF 9.0 TEMPORISATION\n106 CYCL DEF 9.1 TEMPO. 1,767\n107 L X12 FMAX\n108 L Z-34 FMAX\n109 L X8\n110 CYCL DEF 9.0 TEMPORISATION\n111 CYCL DEF 9.1 TEMPO. 1,767\n112 L X10 Z-36\n113 L X12 FMAX\n114 L Z-38 FMAX\n115 L X8\n116 CYCL DEF 9.0 TEMPORISATION\n117 CYCL DEF 9.1 TEMPO. 1,767\n118 L X10 Z-36\n119 L X12 FMAX\n120 L Z-40 FMAX\n121 L X8\n122 CYCL DEF 9.0 TEMPORISATION\n123 CYCL DEF 9.1 TEMPO. 1,767\n124 L X10 Z-38\n125 L X12 FMAX\n126 L Z-42 FMAX\n127 L X8\n128 CYCL DEF 9.0 TEMPORISATION\n129 CYCL DEF 9.1 TEMPO. 1,767\n130 L X10 Z-40\n131 L X12 FMAX\n132 L Z-44 FMAX\n133 L X8\n134 CYCL DEF 9.0 TEMPORISATION\n135 CYCL DEF 9.1 TEMPO. 1,767\n136 L X10 Z-42\n137 L X12 FMAX\n138 L Z-46 FMAX\n139 L X8\n140 CYCL DEF 9.0 TEMPORISATION\n141 CYCL DEF 9.1 TEMPO. 1,767\n142 L X10 Z-44\n143 L X12 FMAX\n144 L Z-48 FMAX\n145 L X8\n146 CYCL DEF 9.0 TEMPORISATION\n147 CYCL DEF 9.1 TEMPO. 1,767\n148 L X10 Z-46\n149 L X12 FMAX\n150 M9\n151 L X25 FMAX\n152 L Z-11,5 FMAX\n153 L X0 FMAX M91\n154 L Z0 FMAX M91\n155 M5\n\n156 * - SDJCL 2020 + DCMT 11T304 (RE 0,4) \n157 TOOL CALL 11 Y S14\n158 TOOL DEF 0\n159 M4\n160 * -   CONTOURNAGE\n161 L X-0,9 FMAX\n162 L Z-12,5 FMAX\n163 L Y0 FMAX\n164 M8\n165 L Z-14,1 RR F0,05\n166 CR X0 Z-15 R0,9 DR-\n167 L X9\n168 L X8,6 Z-13 R0\n169 L X10,297 Z-12,996 FMAX\n170 L X9 Z-13,727 RR\n171 CR X9 Z-15 R0,9 DR-\n172 L X10 Z-16\n173 L X11,297 Z-14,703 R0\n174 L X12,5 Z-15,9 FMAX\n175 L X10,9 Z-15,1 RR\n176 CR X10 Z-16 R0,9 DR-\n177 L Z-18\n178 L X12 Z-18,4 R0\n179 L X12,5 Z-19,9 FMAX\n180 L X10,9 Z-19,1 RR\n181 CR X10 Z-20 R0,9 DR-\n182 L Z-32\n183 L X12 Z-32,4 R0\n184 L X12,5 Z-47,9 FMAX\n185 L X10,9 Z-47,1 RR\n186 CR X10 Z-48 R0,9 DR-\n187 L Z-59,6\n188 L X12 Z-60 R0\n189 M9\n190 L Z-56,397 FMAX\n191 L X25 FMAX\n192 L Z-13 FMAX\n193 L X0 FMAX M91\n194 L Z0 FMAX M91\n195 M5\n196 END PGM AXE MM\n", "AXE_GAUCHE.txt": "0 BEGIN PGM AXE_GAUCHE MM\n1 CYCL DEF 247 INIT. PT DE REF. ~\n    Q339=1 ;NUMERO POINT REF.\n2 BLK FORM 0.1 Z X-15 Y-15 Z-100\n3 BLK FORM 0.2 X15 Y15 Z0\n\n4 * - V35 RHOMBIQUE GAUCHE TOURNAGE EXTERIEUR R 0,4 IC 12,7\n5 TOOL CALL 1 Y S35\n6 TOOL DEF 2\n7 M4\n8 * -   EBAUCHE PARAXIALE\n9 M136\n10 L X17 R0 FMAX\n11 L Z-1,813 FMAX\n12 L Y0 FMAX\n13 M8\n14 L X-0,4 F0,2\n15 L X1,014 Z-0,398\n16 L Z1,414 FMAX\n17 L X17 FMAX\n18 L Z-3,625 FMAX\n19 L X-0,4\n20 L X1,014 Z-2,211\n21 L Z-0,398 FMAX\n22 L X17 FMAX\n23 L Z-5,438 FMAX\n24 L X-0,4\n25 L X1,014 Z-4,023\n26 L Z-2,211 FMAX\n27 L X17 FMAX\n28 L Z-7,25 FMAX\n29 L X-0,4\n30 L X1,014 Z-5,836\n31 L Z-4,023 FMAX\n32 L X17 FMAX\n33 L Z-9,063 FMAX\n34 L X-0,4\n35 L X1,014 Z-7,648\n36 L Z-5,836 FMAX\n37 L X17 FMAX\n38 L Z-10,875 FMAX\n39 L X-0,4\n40 L X1,014 Z-9,461\n41 L Z-7,648 FMAX\n42 L X17 FMAX\n43 L Z-12,688 FMAX\n44 L X-0,4\n45 L X1,014 Z-11,273\n46 L Z-9,461 FMAX\n47 L X17 FMAX\n48 L Z-14,5 FMAX\n49 L X-0,4\n50 L X1,014 Z-13,086\n51 L Z-10,772 FMAX\n52 L Z-1,967 FMAX\n53 L X17 FMAX\n54 L X10,5\n55 L Z0\n56 L X11,914 Z1,414\n57 L X17 FMAX\n58 L Z-3,933 FMAX\n59 L X10,5\n60 L Z-1,967\n61 L X11,914 Z-0,552\n62 L X17 FMAX\n63 L Z-5,9 FMAX\n64 L X10,5\n65 L Z-3,933\n66 L X11,914 Z-2,519\n67 L X17 FMAX\n68 L Z-7,867 FMAX\n69 L X10,5\n70 L Z-5,9\n71 L X11,914 Z-4,486\n72 L X17 FMAX\n73 L Z-9,833 FMAX\n74 L X10,5\n75 L Z-7,867\n76 L X11,914 Z-6,452\n77 L X17 FMAX\n78 L Z-11,8 FMAX\n79 L X10,5\n80 L Z-9,833\n81 L X11,914 Z-8,419\n82 L X17 FMAX\n83 L Z-13,767 FMAX\n84 L X10,5\n85 L Z-11,8\n86 L X11,914 Z-10,386\n87 L X17 FMAX\n88 L Z-15,733 FMAX\n89 L X10,5\n90 L Z-13,767\n91 L X11,914 Z-12,352\n92 L X17 FMAX\n93 L Z-17,7 FMAX\n94 L X10,5\n95 L Z-15,733\n96 L X11,914 Z-14,319\n97 L X17 FMAX\n98 L Z-19,667 FMAX\n99 L X10,5\n100 L Z-17,7\n101 L X11,914 Z-16,286\n102 L X17 FMAX\n103 L Z-21,633 FMAX\n104 L X10,5\n105 L Z-19,667\n106 L X11,914 Z-18,252\n107 L X17 FMAX\n108 L Z-23,6 FMAX\n109 L X10,5\n110 L Z-21,633\n111 L X11,914 Z-20,219\n112 L X17 FMAX\n113 L Z-25,567 FMAX\n114 L X10,5\n115 L Z-23,6\n116 L X11,914 Z-22,186\n117 L X17 FMAX\n118 L Z-27,533 FMAX\n119 L X10,5\n120 L Z-25,567\n121 L X11,914 Z-24,152\n122 L X17 FMAX\n123 L Z-29,5 FMAX\n124 L X10,5\n125 L Z-27,533\n126 L X11,914 Z-26,119\n127 M9\n128 L X25 FMAX\n129 L Z-12,5 FMAX\n130 L X0 FMAX M91\n131 L Z0 FMAX M91\n132 M5\n\n133 * - SDJCL 2020 + DCMT 11T304 (RE 0,4) \n134 TOOL CALL 2 Y S14\n135 TOOL DEF 0\n136 M4\n137 * -   CONTOURNAGE\n138 L X-0,9 FMAX\n139 L Z-12,5 FMAX\n140 L Y0 FMAX\n141 M8\n142 L Z-14,1 RR F0,05\n143 CR X0 Z-15 R0,9 DR-\n144 L X10\n145 L X9,6 Z-13 R0\n146 L X12,9 Z-12,6 FMAX\n147 L X12,5 Z-14,9 FMAX\n148 L X10,9 Z-14,1 RR\n149 CR X10 Z-15 R0,9 DR-\n150 L Z-29,6\n151 L X12 Z-30 R0\n152 M9\n153 L Z-26,397 FMAX\n154 L X25 FMAX\n155 L Z-13 FMAX\n156 L X0 FMAX M91\n157 L Z0 FMAX M91\n158 M5\n159 END PGM AXE_GAUCHE MM\n", "GALET_DROIT.txt": "0 BEGIN PGM GALET_DROIT MM\n1 CYCL DEF 247 INIT. PT DE REF. ~\n    Q339=1 ;NUMERO POINT REF.\n2 BLK FORM 0.1 Z X-29 Y-29 Z-50\n3 BLK FORM 0.2 X29 Y29 Z0\n\n4 * - PCLNL 2020 + CNMG 120408-SG HB7020 (RE 0,8) \n5 TOOL CALL 1 Y S35\n6 TOOL DEF 2\n7 M4\n8 * -   EBAUCHE PARAXIALE\n9 M136\n10 L X31 R0 FMAX\n11 L Z-2 FMAX\n12 L Y0 FMAX\n13 M8\n14 L X-0,8 F0,2\n15 L X0,614 Z-0,586\n16 L Z1,414 FMAX\n17 L X31 FMAX\n18 L Z-4 FMAX\n19 L X-0,8\n20 L X0,614 Z-2,586\n21 L Z-0,586 FMAX\n22 L X31 FMAX\n23 L Z-6 FMAX\n24 L X-0,8\n25 L X0,614 Z-4,586\n26 L Z-2,586 FMAX\n27 L X31 FMAX\n28 L Z-8 FMAX\n29 L X-0,8\n30 L X0,614 Z-6,586\n31 M9\n32 L Z-4,372 FMAX\n33 L X39 FMAX\n34 L X0 FMAX M91\n35 L Z0 FMAX M91\n36 M5\n\n37 * - W80 HEXAGONALE GAUCHE TOURNAGE EXTERIEUR R 0,4 IC 12,7\n38 TOOL CALL 2 Y S14\n39 TOOL DEF 10\n40 M4\n41 * -   CONTOURNAGE\n42 L X21,1 FMAX\n43 L Z-6 FMAX\n44 L Y0 FMAX\n45 M8\n46 L Z-7,6 RR F0,05\n47 CR X22 Z-8,5 R0,9 DR-\n48 L X29\n49 L X28,6 Z-6,5 R0\n50 M9\n51 L X39 FMAX\n52 L Z-6 FMAX\n53 L X0 FMAX M91\n54 L Z0 FMAX M91\n55 M5\n\n56 * - FORET A FOND PLAT D35 L35 SD35\n57 TOOL CALL 10 Z S3047\n58 TOOL DEF 8\n59 M3\n60 * -   PERCAGE\n61 M137\n62 L X0 FMAX\n63 L Z-6 FMAX\n64 L Y0 FMAX\n65 CYCL DEF 200 PERCAGE ~\n    Q200=2 ;DISTANCE D'APPROCHE ~\n    Q201=-26,5 ;PROFONDEUR ~\n    Q206=1218,672 ;AVANCE PLONGEE PROF. ~\n    Q202=26,5 ;PROFONDEUR DE PASSE ~\n    Q210=0 ;TEMPO. EN HAUT ~\n    Q203=-8 ;COORD. SURFACE PIECE ~\n    Q204=2 ;SAUT DE BRIDE ~\n    Q211=0 ;TEMPO. AU FOND\n66 CYCL CALL\n67 L Z-6 FMAX\n68 L Z0 FMAX M91\n69 L X0 FMAX M91\n70 M5\n\n71 * - V35 RHOMBIQUE GAUCHE TOURNAGE INTERIEUR R 0,4 IC 2,38\n72 TOOL CALL 8 Y S51\n73 TOOL DEF 9\n74 M4\n75 * -   EBAUCHE PARAXIALE\n76 M136\n77 L X19,5 FMAX\n78 L Z-6 FMAX\n79 L Y0 FMAX\n80 M8\n81 L Z-18 F0,2\n82 L X17,5\n83 L X16,086 Z-16,586\n84 L Z-6 FMAX\n85 L X21,5 FMAX\n86 L Z-18\n87 L X19,5\n88 L X18,086 Z-16,586\n89 L Z-14,272 FMAX\n90 L X2,21 FMAX\n91 L Z-32,5 FMAX\n92 L Z-50,8\n93 L X0,796 Z-49,386\n94 L X-1,014 FMAX\n95 L Z-32,5 FMAX\n96 L X4,02 FMAX\n97 L Z-50,8\n98 L X2,606 Z-49,386\n99 L X0,796 FMAX\n100 L Z-32,5 FMAX\n101 L X5,83 FMAX\n102 L Z-50,8\n103 L X4,416 Z-49,386\n104 L X2,606 FMAX\n105 L Z-32,5 FMAX\n106 L X7,64 FMAX\n107 L Z-50,8\n108 L X6,226 Z-49,386\n109 L X4,416 FMAX\n110 L Z-32,5 FMAX\n111 L X9,45 FMAX\n112 L Z-50,8\n113 L X8,036 Z-49,386\n114 L X6,226 FMAX\n115 L Z-32,5 FMAX\n116 L X11,26 FMAX\n117 L Z-50,8\n118 L X9,846 Z-49,386\n119 L X8,036 FMAX\n120 L Z-32,5 FMAX\n121 L X13,07 FMAX\n122 L Z-50,8\n123 L X11,656 Z-49,386\n124 L X9,846 FMAX\n125 L Z-32,5 FMAX\n126 L X14,88 FMAX\n127 L Z-50,8\n128 L X13,466 Z-49,386\n129 L X11,656 FMAX\n130 L Z-32,5 FMAX\n131 L X16,69 FMAX\n132 L Z-50,8\n133 L X15,276 Z-49,386\n134 L X13,466 FMAX\n135 L Z-6 FMAX\n136 L X18,5 FMAX\n137 L Z-50,8\n138 L X17,086 Z-49,386\n139 M9\n140 L X14,9 FMAX\n141 L Z10 FMAX\n142 L X0 FMAX M91\n143 L Z0 FMAX M91\n144 M5\n\n145 * - D55 RHOMBIQUE GAUCHE TOURNAGE INTERIEUR R 0,4 IC 9,525\n146 TOOL CALL 9 Y S33\n147 TOOL DEF 0\n148 M4\n149 * -   CONTOURNAGE\n150 L X19,5 FMAX\n151 L Z-8,4 FMAX\n152 L Y0 FMAX\n153 M8\n154 L X21,1 Z-7,6 RL F0,05\n155 CR X22 Z-8,5 R0,9 DR+\n156 L Z-18,1\n157 L X20 Z-18,5 R0\n158 L X19,6 Z-14,5 FMAX\n159 L X16,1 FMAX\n160 L X16,5 Z-18,4 FMAX\n161 L X18,1 Z-17,6 RL\n162 CR X19 Z-18,5 R0,9 DR+\n163 L Z-32,5\n164 L X17 Z-32,9 R0\n165 M9\n166 L X14,9 FMAX\n167 L Z10 FMAX\n168 L X0 FMAX M91\n169 L Z0 FMAX M91\n170 M5\n171 END PGM GALET_DROIT MM\n", "EMBASE_PH10.txt": "0 BEGIN PGM EMBASE_PH10 MM\n1 CYCL DEF 247 INIT. PT DE REF. ~\n    Q339=1 ;NUMERO POINT REF.\n2 BLK FORM 0.1 Z X0 Y0 Z0\n3 BLK FORM 0.2 X60 Y60 Z31\n\n4 * - FRAISE A SURFACER D63 A90 L3 SD41\n5 TOOL CALL 1 Z S505\n6 TOOL DEF 2\n7 M3\n8 * -   SURFACAGE\n9 L X61,343 Y94 R0 FMAX\n10 L Z425 FMAX\n11 L X61,343 Y94 FMAX\n12 L Z41 FMAX\n13 L Z33 FMAX\n14 M8\n15 L Z32,75 FMAX\n16 L Z30,75 F140\n17 L Y14,408\n18 CR X45,593 Y-1,343 R15,75 DR-\n19 L X14,408\n20 CR X-1,343 Y14,408 R15,75 DR-\n21 L Y45,593\n22 CR X14,408 Y61,343 R15,75 DR-\n23 L Z33 FMAX\n24 L X61,343 Y94 FMAX\n25 L Z32 FMAX\n26 L Z30\n27 L Y14,408\n28 CR X45,593 Y-1,343 R15,75 DR-\n29 L X14,408\n30 CR X-1,343 Y14,408 R15,75 DR-\n31 L Y45,593\n32 CR X14,408 Y61,343 R15,75 DR-\n33 L Z33 FMAX\n34 M9\n35 L Z41 FMAX\n36 L Z0 FMAX M91\n37 L X0 Y0 FMAX M91\n38 M5\n\n39 * - FRAISE 2 TAILLES D20 L35 SD20\n40 TOOL CALL 2 Z S1592\n41 TOOL DEF 6\n42 M3\n43 * -   RAINURAGE\n44 L X18 Y30 FMAX\n45 L Z391,5 FMAX\n46 L X18 Y30 FMAX\n47 L Z41 FMAX\n48 L Z32 FMAX\n49 L Z30 F140\n50 L Z27,5\n51 L X30\n52 L X60\n53 L X60,01\n54 L X72\n55 L Z25\n56 L X60,01\n57 L X60\n58 L X30\n59 L X18\n60 L Z32 FMAX\n61 L X42 FMAX\n62 L Z30\n63 L Z27,5\n64 L X30\n65 L X0\n66 L X-0,01\n67 L X-12\n68 L Z25\n69 L X-0,01\n70 L X0\n71 L X30\n72 L X42\n73 L Z32 FMAX\n74 L Z41 FMAX\n75 L Z0 FMAX M91\n76 L X0 Y0 FMAX M91\n77 M5\n\n78 * - FRAISE 2 TAILLES D5 L35 SD5\n79 TOOL CALL 6 Z S6366\n80 TOOL DEF 7\n81 M3\n82 * -   DETOURAGE\n83 L X-5 Y25,3 FMAX\n84 L Z391,5 FMAX\n85 L Z10 FMAX\n86 L X34,875 Y-29,7 FMAX\n87 L Z2 FMAX\n88 L Z-8,08 FMAX\n89 L Z-10,08 F140\n90 L X33\n91 L X-3\n92 CR X-3,149 Y-29,849 R0,149 DR+\n93 L Y-30,143\n94 CR X-3 Y-30,3 R0,149 DR+\n95 L X33\n96 L X33,59\n97 L Z2 FMAX\n98 L X34,875 Y-29,7 FMAX\n99 L Z-18,161 FMAX\n100 L Z-20,161\n101 L X33\n102 L X-3\n103 CR X-3,149 Y-29,849 R0,149 DR+\n104 L Y-30,143\n105 CR X-3 Y-30,3 R0,149 DR+\n106 L X33\n107 L X33,59\n108 L Z2 FMAX\n109 L X34,875 Y-29,7 FMAX\n110 L Z-18,461 FMAX\n111 L Z-20,461\n112 L X33\n113 L X-3\n114 CR X-3,149 Y-29,849 R0,149 DR+\n115 L Y-30,143\n116 CR X-3 Y-30,3 R0,149 DR+\n117 L X33\n118 L X33,59\n119 L Z2 FMAX\n120 L Z10 FMAX\n121 L Z0 FMAX M91\n122 L X0 Y0 FMAX M91\n123 M5\n\n124 * - FORET A FOND PLAT D6 L35 SD6\n125 TOOL CALL 7 Z S17772\n126 TOOL DEF 8\n127 M3\n128 * -   PERCAGE\n129 L X10 Y30 FMAX\n130 L Z387,5 FMAX\n131 L X10 Y30 FMAX\n132 L Z41 FMAX\n133 L Z32 FMAX\n134 L Z27 FMAX\n135 CYCL DEF 200 PERCAGE ~\n    Q200=2 ;DISTANCE D'APPROCHE ~\n    Q201=-27 ;PROFONDEUR ~\n    Q206=7108,921 ;AVANCE PLONGEE PROF. ~\n    Q202=27 ;PROFONDEUR DE PASSE ~\n    Q210=0 ;TEMPO. EN HAUT ~\n    Q203=25 ;COORD. SURFACE PIECE ~\n    Q204=7 ;SAUT DE BRIDE ~\n    Q211=0 ;TEMPO. AU FOND\n136 CYCL CALL\n137 L X50 FMAX M99\n138 L Z32 FMAX\n139 L Z41 FMAX\n140 L Z0 FMAX M91\n141 L X0 Y0 FMAX M91\n142 M5\n\n143 * - FORET A FOND PLAT D20 L35 SD20\n144 TOOL CALL 8 Z S5332\n145 TOOL DEF 0\n146 M3\n147 * -   PERCAGE\n148 L X30 Y30 FMAX\n149 L Z387,5 FMAX\n150 L X30 Y30 FMAX\n151 L Z41 FMAX\n152 L Z32 FMAX\n153 M8\n154 L Z27 FMAX\n155 CYCL DEF 200 PERCAGE ~\n    Q200=2 ;DISTANCE D'APPROCHE ~\n    Q201=-27 ;PROFONDEUR ~\n    Q206=2132,676 ;AVANCE PLONGEE PROF. ~\n    Q202=27 ;PROFONDEUR DE PASSE ~\n    Q210=0 ;TEMPO. EN HAUT ~\n    Q203=25 ;COORD. SURFACE PIECE ~\n    Q204=7 ;SAUT DE BRIDE ~\n    Q211=0 ;TEMPO. AU FOND\n156 CYCL CALL\n157 L Z32 FMAX\n158 M9\n159 L Z41 FMAX\n160 L Z0 FMAX M91\n161 L X0 Y0 FMAX M91\n162 M5\n163 END PGM EMBASE_PH10 MM\n", "EMBASE_PH20.txt": "0 BEGIN PGM EMBASE_PH20 MM\n1 CYCL DEF 247 INIT. PT DE REF. ~\n    Q339=1 ;NUMERO POINT REF.\n2 BLK FORM 0.1 Z X0 Y0 Z0\n3 BLK FORM 0.2 X31 Y60 Z60\n\n4 * - FORET A FOND PLAT D10 L80 SD10\n5 TOOL CALL 3 Z S10663\n6 TOOL DEF 0\n7 M3\n8 * -   PERCAGE\n9 L X16 Y50 R0 FMAX\n10 L Z365 FMAX\n11 L X16 Y50 FMAX\n12 L Z70 FMAX\n13 L Z62 FMAX\n14 CYCL DEF 200 PERCAGE ~\n    Q200=2 ;DISTANCE D'APPROCHE ~\n    Q201=-29 ;PROFONDEUR ~\n    Q206=4265,352 ;AVANCE PLONGEE PROF. ~\n    Q202=29 ;PROFONDEUR DE PASSE ~\n    Q210=0 ;TEMPO. EN HAUT ~\n    Q203=60 ;COORD. SURFACE PIECE ~\n    Q204=2 ;SAUT DE BRIDE ~\n    Q211=0 ;TEMPO. AU FOND\n15 CYCL CALL\n16 L Z62 FMAX\n17 CYCL DEF 200 PERCAGE ~\n    Q200=2 ;DISTANCE D'APPROCHE ~\n    Q201=-62 ;PROFONDEUR ~\n    Q206=4265,352 ;AVANCE PLONGEE PROF. ~\n    Q202=62 ;PROFONDEUR DE PASSE ~\n    Q210=0 ;TEMPO. EN HAUT ~\n    Q203=60 ;COORD. SURFACE PIECE ~\n    Q204=2 ;SAUT DE BRIDE ~\n    Q211=0 ;TEMPO. AU FOND\n18 CYCL CALL\n19 L Z62 FMAX\n20 L Z70 FMAX\n21 L Z0 FMAX M91\n22 L X0 Y0 FMAX M91\n23 M5\n24 END PGM EMBASE_PH20 MM\n"};
+const COMMON='<p><b>Hypothèses de la simulation.</b> En tournage, X est lu en rayon. La correction de rayon et le rayon de bec sont ignorés, les retours M91 vont à un point de dégagement fixe, les cycles de perçage sont faits en une descente et les vitesses ne donnent pas le vrai temps de cycle.</p>';
+
+const META=[
+{id:'axe',file:'AXE.txt',tab:'Axe',kind:'tournage',title:'Axe',sub:'Tournage · brut Ø30 × 100 mm · 3 outils',
+ops:[
+{tl:'T9 · V35 rhombique, rayon de bec 0,4 · lignes 4 à 88',big:'14 passes',bl:'à F0,2 mm/tr, surépaisseur 0,5 mm',p:"Le bout du brut est dressé sur 14,5 mm en 8 passes de 1,925 mm, jusqu'à X-0,4 pour ne pas laisser de téton. Deux séries de 3 passes de 1,5 mm chariotent ensuite jusqu'à Z-32,5 puis Z-59,5, à Ø21. Dégagement à 45° après chaque passe."},
+{tl:'T10 · lame à gorge de 2 mm · lignes 89 à 155',big:'9 plongées',bl:'fond à X8 (Ø16), temporisation 1,767 s',p:"Une plongée à Z-20 creuse la gorge étroite de 2 mm. Pour la gorge large, 8 plongées tous les 2 mm vont de Z-34 à Z-48. Entre deux plongées, un mouvement en biais nettoie les crêtes."},
+{tl:'T11 · SDJCL 2020 + DCMT 11T304 · lignes 156 à 195',big:'F0,05',bl:'mm/tr, un passage avec correction RR',p:"L'outil suit le contour final : face avant à Z-15, chanfrein 1×45°, puis Ø20 sur les trois portées. Chaque entrée se fait par un arc tangent R0,9, et l'outil saute les deux gorges."}],
+feat:[['Longueur usinée','45 mm, de Z-15 à Z-60'],['Portées Ø20','Z-16 → -18, Z-20 → -32, Z-48 → -60'],['Gorges Ø16','2 mm (Z-18 → -20) et 16 mm (Z-32 → -48)'],['Chanfrein','1×45° sur la face avant'],['Reste','brut Ø30 au-delà de Z-60, pas de tronçonnage']],
+notes:[]},
+{id:'axe-gauche',file:'AXE_GAUCHE.txt',tab:'Axe gauche',kind:'tournage',title:'Axe gauche',sub:'Tournage · brut Ø30 × 100 mm · 2 outils',
+ops:[
+{tl:'T1 · V35 rhombique, rayon de bec 0,4 · lignes 4 à 132',big:'23 passes',bl:'à F0,2 mm/tr, surépaisseur 0,5 mm',p:"Dressage du bout sur 14,5 mm en 8 passes de 1,813 mm, jusqu'à X-0,4. Le Ø21 est ensuite ébauché par 15 plongées tous les 1,967 mm : l'outil plonge à X10,5 puis remonte d'un pas en Z+. Les 7 premières tombent dans la zone déjà dressée."},
+{tl:'T2 · SDJCL 2020 + DCMT 11T304 · lignes 133 à 158',big:'F0,05',bl:'mm/tr, un passage avec correction RR',p:"Finition de la face à Z-15 de X0 à X10, puis du Ø20 jusqu'à Z-29,6, avec une sortie en biais à Z-30. Entrées par arc tangent R0,9."}],
+feat:[['Longueur usinée','15 mm, de Z-15 à Z-30'],['Portée','Ø20 de Z-15 à Z-30, arêtes vives'],['Face avant','dressée à Z-15'],['Reste','brut Ø30 au-delà de Z-30, pas de tronçonnage']],
+notes:["<p><b>Ébauche par plongées.</b> Au lieu de passes longitudinales, le Ø21 est fait par plongées radiales successives suivies d'une remontée en Z+. Le résultat est le même, avec un trajet plus court à chaque passe.</p>"]},
+{id:'galet-droit',file:'GALET_DROIT.txt',tab:'Galet droit',kind:'tournage',title:'Galet droit',sub:'Tournage et perçage · brut Ø58 × 50 mm · 5 outils',
+ops:[
+{tl:'T1 · PCLNL 2020 + CNMG 120408, rayon de bec 0,8 · lignes 4 à 36',big:'4 passes',bl:'radiales de 2 mm, F0,2 mm/tr',p:"Dressage de la face avant de X31 à X-0,8, à Z-2, -4, -6 puis -8. Dégagement à 45° après chaque passe."},
+{tl:'T2 · W80 trigone, rayon de bec 0,4 · lignes 37 à 55',big:'F0,05',bl:'mm/tr, correction RR',p:"Finition de la couronne de la face avant à Z-8,5, de Ø44 à Ø58, avec une entrée en arc R0,9."},
+{tl:'T10 · foret à fond plat Ø35 · lignes 56 à 70',big:'Ø35',bl:'26,5 mm de profondeur, 1218,672 mm/min',p:"Outil tournant en M3 dans l'axe de la pièce. Le cycle 200 part de Z-6 et descend jusqu'à Z-34,5 en une seule passe. M137 repasse l'avance en mm/min."},
+{tl:'T8 · V35 intérieur, rayon de bec 0,4 · lignes 71 à 144',big:'12 passes',bl:'à F0,2 mm/tr',p:"Deux passes ouvrent l'entrée à Ø39 puis Ø43 jusqu'à Z-18. Le fond, encore plein après le perçage, est creusé du centre vers l'extérieur : 9 passes de 1,81 mm de Z-32,5 à Z-50,8, puis une passe à Ø37 sur toute la longueur."},
+{tl:'T9 · D55 intérieur, rayon de bec 0,4 · lignes 145 à 170',big:'F0,05',bl:'mm/tr, correction RL',p:"Alésage Ø44 de Z-8,5 à Z-18,1, puis Ø38 de Z-18,5 à Z-32,5. Chaque entrée se fait par un arc R0,9 (DR+, outil intérieur)."}],
+feat:[['Longueur','41,5 mm, de Z-8,5 à Z-50'],['Diamètre extérieur','Ø58, brut non repris'],['Alésage d\'entrée','Ø44 de Z-8,5 à Z-18,1'],['Alésage central','Ø38 de Z-18,5 à Z-32,5'],['Fond','Ø37 débouchant, de Z-32,5 à Z-50'],['Face arrière','non usinée dans ce programme']],
+notes:["<p><b>Ø37 sans finition.</b> La passe de contournage intérieure s'arrête à Z-32,5. De Z-32,5 à Z-50, l'alésage reste à la cote d'ébauche Ø37.</p>"]},
+{id:'embase-ph10',file:'EMBASE_PH10.txt',tab:'Embase phase 10',kind:'fraisage',title:'Embase, phase 10',sub:'Fraisage · brut 60 × 60 × 31 mm · 5 outils',
+ops:[
+{tl:'T1 · fraise à surfacer Ø63 · lignes 4 à 38',big:'2 passes',bl:'Z30,75 puis Z30, F140 mm/min',p:"La fraise fait le tour du brut avec des arcs R15,75 aux coins et ramène le dessus de Z31 à Z30."},
+{tl:'T2 · fraise 2 tailles Ø20 · lignes 39 à 77',big:'5 mm',bl:'de profondeur, 2 passes, F140 mm/min',p:"Rainure de 20 mm traversante selon X, centrée en Y30, en deux passes (Z27,5 puis Z25). Elle est faite en deux moitiés : de X18 vers X72, puis de X42 vers X-12."},
+{tl:'T6 · fraise 2 tailles Ø5 · lignes 78 à 123',big:'3 passes',bl:'à Z-10,08, Z-20,161 et Z-20,461',p:"Trajet le long de X, de X33 à X-3, en Y≈-30, avec de petits arcs R0,149 aux extrémités. Ces coordonnées tombent hors du brut : voir la remarque plus bas."},
+{tl:'T7 · foret Ø6 · lignes 124 à 142',big:'2 trous',bl:'Ø6 débouchants, 7108,921 mm/min',p:"Cycle 200 en X10 Y30, de Z25 jusqu'à Z-2, puis M99 relance le même cycle en X50 Y30."},
+{tl:'T8 · foret Ø20 · lignes 143 à 162',big:'Ø20',bl:'débouchant, 2132,676 mm/min',p:"Un trou en X30 Y30, de Z25 jusqu'à Z-2, au milieu de la rainure."}],
+feat:[['Plaque','60 × 60 × 30 mm, dessus surfacé de Z31 à Z30'],['Rainure','20 mm de large, 5 mm de profondeur, traversante selon X'],['Trous Ø6','2 débouchants, en X10 Y30 et X50 Y30'],['Trou Ø20','1 débouchant, en X30 Y30'],['Détourage','hors du brut tel que programmé']],
+notes:["<p><b>Détourage à vérifier.</b> La fraise Ø5 travaille en Y≈-30 et entre Z-10 et Z-20,5, alors que le brut va de Y0 à Y60 et de Z0 à Z31. Dans la simulation, elle coupe donc dans le vide. Le programme a sans doute été posté avec une autre origine ou un plan incliné qui n'apparaît pas dans le fichier : vérifie-le avant de lancer la machine.</p>"]},
+{id:'embase-ph20',file:'EMBASE_PH20.txt',tab:'Embase phase 20',kind:'fraisage',title:'Embase, phase 20',sub:'Perçage · brut de phase 31 × 60 × 60 mm · 1 outil',
+ops:[
+{tl:'T3 · foret à fond plat Ø10 · lignes 4 à 23',big:'60 mm',bl:'débouchant, 4265,352 mm/min',p:"Deux cycles 200 au même point X16 Y50 : une première descente jusqu'à Z31 (29 mm), puis toute la profondeur jusqu'à Z-2."}],
+feat:[['Brut de phase','31 × 60 × 60 mm'],['Trou Ø10','débouchant sur 60 mm, en X16 Y50'],['Perçage','en deux descentes : 29 mm puis la profondeur totale']],
+notes:["<p><b>Deux cycles pour un trou.</b> Les deux cycles 200 au même point font une descente de 29 mm puis la profondeur totale : c'est un débourrage en deux fois pour évacuer les copeaux.</p>"]}
+];
+
+function tinfo(d,turn){
+  const D=(d.match(/\bD(\d[\d,]*)/)||[])[1],w=(d.match(/\bL(\d[\d,]*)\b/)||[])[1];
+  const ang=/V35|VB|VC/.test(d)?35:/D55|DCMT|DC/.test(d)?55:/W80|CNMG|PCLNL/.test(d)?80:55;
+  const kind=turn?(/FORET/.test(d)?'drill':/GORGE/.test(d)?'groove':/INTERIEUR/.test(d)?'int':'ext'):(/FORET/.test(d)?'drill':'mill');
+  return{d,kind,D:D?num(D):6,w:w?num(w):2,ang};
+}
+function dirv(a,b,turn){const du=turn?b.z-a.z:b.x-a.x,dv=turn?b.x-a.x:b.y-a.y,l=Math.hypot(du,dv);return l>1e-6?[du/l,dv/l]:null;}
+function arcPts(a,b,R,nd,turn,dr){
+  const U=p=>turn?p.z:p.x,V=p=>turn?p.x:p.y;
+  const du=U(b)-U(a),dv=V(b)-V(a),d=Math.hypot(du,dv);
+  if(!R||d<1e-6||d>2*R+1e-6)return[a,b];
+  const h=Math.sqrt(Math.max(R*R-d*d/4,0)),mu=(U(a)+U(b))/2,mv=(V(a)+V(b))/2,nu=-dv/d,nv=du/d;
+  let best=null,bs=-1e9;
+  for(const sg of[1,-1]){
+    const cu=mu+sg*h*nu,cv=mv+sg*h*nv,a0=Math.atan2(V(a)-cv,U(a)-cu),a1=Math.atan2(V(b)-cv,U(b)-cu);
+    let D=a1-a0;while(D>Math.PI)D-=2*Math.PI;while(D<-Math.PI)D+=2*Math.PI;
+    const g=Math.sign(D)||1;let sc;
+    if(!turn&&dr)sc=g===dr?1:0;else{const tu=-Math.sin(a1)*g,tv=Math.cos(a1)*g;sc=nd?tu*nd[0]+tv*nd[1]:0;}
+    if(sc>bs){bs=sc;best={cu,cv,a0,D};}
+  }
+  const out=[];
+  for(let i=0;i<=12;i++){const t=best.a0+best.D*i/12,u=best.cu+R*Math.cos(t),v=best.cv+R*Math.sin(t);out.push(turn?{z:u,x:v}:{x:u,y:v,z:a.z+(b.z-a.z)*i/12});}
+  out[0]=a;out[12]=b;return out;
+}
+function lerp(a,b,f){const o={};for(const k in a)o[k]=a[k]+(b[k]-a[k])*f;return o;}
+function dist(a,b){let s=0;for(const k in a)s+=(b[k]-a[k])**2;return Math.sqrt(s);}
+
+function parse(src){
+  const lines=src.replace(/\r/g,'').replace(/\n+$/,'').split('\n');
+  const b1=src.match(/BLK FORM 0\.1 Z X(-?[\d,.]+) Y(-?[\d,.]+) Z(-?[\d,.]+)/),b2=src.match(/BLK FORM 0\.2 X(-?[\d,.]+) Y(-?[\d,.]+) Z(-?[\d,.]+)/);
+  const mn=[num(b1[1]),num(b1[2]),num(b1[3])],mx=[num(b2[1]),num(b2[2]),num(b2[3])];
+  const turn=mn[0]<0&&Math.abs(mn[0]+mx[0])<1e-6;
+  const pg={lines,turn,mn,mx,tools:{},blocks:[],phases:[]};
+  if(turn){pg.R=mx[0];pg.Lb=-mn[2];pg.HX=pg.R+10;pg.HZ=8;}
+  else{pg.top=mx[2];pg.bot=mn[2];pg.HXY=[mx[0]+12,mx[1]+12];pg.HZm=mx[2]+40;}
+  const stm=[];
+  lines.forEach((t,li)=>{const m=t.match(/^(\d+)\s+(.*)$/);if(m)stm.push({li,b:m[2].trim(),x:''});else if(stm.length&&t.trim())stm[stm.length-1].x+=' '+t.trim();});
+  const st={tool:0,ph:-1,op:'Préparation',sp:false,spc:'M3',cool:false,feed:'',fu:turn?'mm/tr':'mm/min'};
+  let desc='',cyc=null;
+  let P=turn?{x:pg.HX,z:pg.HZ}:{x:pg.HXY[0],y:pg.HXY[1],z:pg.HZm};
+  const push=(s,o)=>pg.blocks.push(Object.assign({li:s.li,b:s.b,kind:'state',rapid:false,st:{...st},pos:{...P}},o));
+  const mv=(s,to,rapid,kind,extra)=>{push(s,Object.assign({kind,rapid,from:{...P},to:{...to}},extra||{}));P={...to};};
+  stm.forEach(s=>{
+    const b=s.b,n0=pg.blocks.length;
+    if(b.startsWith('*')){const t=b.replace(/^\*\s*-\s*/,'').trim();if(/^\*\s-\s{2,}/.test(b)){st.op=OPN[t]||t;const ph=pg.phases[st.ph];if(ph&&!ph.op)ph.op=st.op;}else desc=t;}
+    const tc=b.match(/TOOL CALL (\d+)/);
+    if(tc){const n=+tc[1];pg.tools[n]=tinfo(desc,turn);st.tool=n;st.ph++;pg.phases.push({tool:n,op:'',T:pg.tools[n]});}
+    const mm=b.match(/\bM([345])\b/);if(mm){st.sp=mm[1]!=='5';if(st.sp)st.spc='M'+mm[1];}
+    if(/\bM8\b/.test(b))st.cool=true;
+    if(/\bM9\b/.test(b))st.cool=false;
+    if(/\bM136\b/.test(b))st.fu='mm/tr';
+    if(/\bM137\b/.test(b))st.fu='mm/min';
+    const f=b.match(/\bF(\d[\d,]*)/);if(f)st.feed=f[1];
+    const dw=b.match(/TEMPO\.\s*([\d,]+)/);if(dw)push(s,{kind:'dwell',t:num(dw[1])});
+    if(/CYCL DEF 200/.test(b)){cyc={};(s.x.match(/Q\d+=-?[\d,]+/g)||[]).forEach(q=>{const[k,v]=q.split('=');cyc[k]=num(v);});}
+    if(/^(L|CR)\s/.test(b)){
+      const g=c=>{const m=b.match(new RegExp(c+'(-?\\d[\\d,]*)'));return m?num(m[1]):null;};
+      const X=g('X'),Y=turn?null:g('Y'),Z=g('Z');
+      if(X!==null||Y!==null||Z!==null){
+        const m91=/M91/.test(b),to={...P};
+        if(turn){if(X!==null)to.x=m91?pg.HX:X;if(Z!==null)to.z=m91?pg.HZ:Z;}
+        else{if(X!==null)to.x=m91?pg.HXY[0]:X;if(Y!==null)to.y=m91?pg.HXY[1]:Y;if(Z!==null)to.z=m91?pg.HZm:Z;}
+        if(b[0]==='C'){const r=b.match(/\sR(\d[\d,]*)/);mv(s,to,/FMAX/.test(b),'arc',{r:r?num(r[1]):0,dr:/DR-/.test(b)?-1:/DR\+/.test(b)?1:0});}
+        else mv(s,to,/FMAX/.test(b),'move');
+      }
+    }
+    if((/CYCL CALL/.test(b)||/\bM99\b/.test(b))&&cyc){
+      const zs=cyc.Q203||0,c0=zs+(cyc.Q200??2),bt=zs+(cyc.Q201||0),cl=zs+Math.max(cyc.Q200??2,cyc.Q204??0);
+      const atz=z=>Object.assign({...P},{z});
+      if(Math.abs(P.z-c0)>1e-6)mv(s,atz(c0),true,'move');
+      const sf=st.feed;st.feed=fr(cyc.Q206||0,3);mv(s,atz(bt),false,'move',{cyc:true});st.feed=sf;
+      if(cyc.Q211>0)push(s,{kind:'dwell',t:cyc.Q211});
+      mv(s,atz(cl),true,'move');
+    }
+    if(pg.blocks.length===n0)push(s,{});
+  });
+  const B=pg.blocks,FV=turn?12:14,RV=turn?90:120;
+  let maxCut=0;
+  B.forEach((k,i)=>{
+    if(k.kind==='move')k.pts=[k.from,k.to];
+    else if(k.kind==='arc'){let nd=null;for(let j=i+1;j<B.length;j++){const q=B[j];if(q.kind==='move'||q.kind==='arc'){nd=dirv(q.from,q.to,turn);if(nd)break;}}k.pts=arcPts(k.from,k.to,k.r,nd,turn,k.dr);}
+    else k.pts=[k.pos,k.pos];
+    let acc=0;const cum=[0];
+    for(let j=1;j<k.pts.length;j++){acc+=dist(k.pts[j-1],k.pts[j]);cum.push(acc);}
+    k.len=acc;k.cum=acc>0?cum.map(c=>c/acc):cum.map((_,j)=>j/(cum.length-1));
+    const mvk=k.kind==='move'||k.kind==='arc';
+    k.dur=mvk?(k.rapid?Math.min(acc/RV,1)+0.04:Math.max(acc/FV,0.04)):k.kind==='dwell'?k.t*0.5:0.08;
+    k.ph=Math.max(k.st.ph,0);
+    if(turn&&mvk&&!k.rapid)k.pts.forEach(p=>{maxCut=Math.max(maxCut,-p.z);});
+  });
+  if(!pg.phases.length)pg.phases.push({tool:0,op:'Programme',T:null});
+  pg.pre=[0];B.forEach(k=>pg.pre.push(pg.pre[pg.pre.length-1]+k.dur));pg.TOT=pg.pre[pg.pre.length-1];
+  pg.phT=pg.phases.map(()=>0);B.forEach(k=>pg.phT[k.ph]+=k.dur);
+  pg.phS=[];let a0=0;pg.phT.forEach((t,i)=>{pg.phS[i]=a0;a0+=t;});
+  if(turn){pg.Lv=Math.min(pg.Lb,Math.ceil(maxCut)+15);pg.N=Math.round(pg.Lv/DZ);}
+  else{
+    pg.nx=Math.round((mx[0]-mn[0])/RES);pg.ny=Math.round((mx[1]-mn[1])/RES);
+    let x0=mn[0]-6,x1=mx[0]+6,y0=mn[1]-6,y1=mx[1]+6;
+    B.forEach(k=>{if((k.kind==='move'||k.kind==='arc')&&!k.rapid&&Math.min(k.from.z,k.to.z)<pg.top+5)k.pts.forEach(p=>{x0=Math.min(x0,Math.max(p.x-3,mn[0]-40));x1=Math.max(x1,Math.min(p.x+3,mx[0]+15));y0=Math.min(y0,Math.max(p.y-3,mn[1]-40));y1=Math.max(y1,Math.min(p.y+3,mx[1]+15));});});
+    pg.vb=[x0,x1,y0,y1];
+  }
+  pg.liBlock={};B.forEach((k,i)=>{if(!(k.li in pg.liBlock))pg.liBlock[k.li]=i;});
+  pg.FS=newState(pg);B.forEach(k=>cutRange(pg,pg.FS,k,0,1));
+  return pg;
+}
+
+function newState(pg){
+  if(pg.turn)return{Ro:new Float32Array(pg.N+1).fill(pg.R),Ri:new Float32Array(pg.N+1)};
+  const n=pg.nx*pg.ny,c=document.createElement('canvas');c.width=pg.nx;c.height=pg.ny;
+  return{H:new Float32Array(n).fill(pg.top),M:new Uint8Array(n),dirty:true,ic:c,img:new ImageData(pg.nx,pg.ny)};
+}
+function at(k,u){
+  const P=k.pts,C=k.cum;
+  for(let j=0;j<P.length-1;j++)if(u<=C[j+1]||j===P.length-2){const sp=C[j+1]-C[j];return lerp(P[j],P[j+1],sp>0?Math.min(Math.max((u-C[j])/sp,0),1):1);}
+  return P[0];
+}
+function between(k,u0,u1){const o=[at(k,u0)];for(let j=1;j<k.pts.length-1;j++)if(k.cum[j]>u0&&k.cum[j]<u1)o.push(k.pts[j]);o.push(at(k,u1));return o;}
+
+function cutT(pg,S,a,b,T){
+  const N=pg.N,Ro=S.Ro,Ri=S.Ri;let hit=false;
+  const setO=(k,x)=>{if(k<0||k>N)return;x=Math.max(x,0);if(Ro[k]>Math.max(x,Ri[k])+1e-4)hit=true;if(Ro[k]>x)Ro[k]=x;};
+  const setI=(k,x)=>{if(k<0||k>N)return;if(Ri[k]<Math.min(x,Ro[k])-1e-4)hit=true;if(Ri[k]<x)Ri[k]=x;};
+  const kr=(zh,zl)=>[Math.max(Math.ceil(-zh/DZ-1e-6),0),Math.min(Math.floor(-zl/DZ+1e-6),N)];
+  if(T.kind==='drill'){const[k0,k1]=kr(Math.max(a.z,b.z),Math.min(a.z,b.z));for(let k=k0;k<=k1;k++)setI(k,T.D/2);return hit;}
+  if(T.kind==='groove'){
+    const n=Math.ceil(dist(a,b)/0.05)+1;
+    for(let i=0;i<=n;i++){const z=a.z+(b.z-a.z)*i/n,x=a.x+(b.x-a.x)*i/n;const[k0,k1]=kr(z+T.w,z);for(let k=k0;k<=k1;k++)setO(k,x);}
+    return hit;
+  }
+  const ext=T.kind!=='int',set=ext?setO:setI;
+  if(Math.abs(b.z-a.z)<1e-9){
+    const x=ext?Math.min(a.x,b.x):Math.max(a.x,b.x),kk=Math.min(Math.floor(-a.z/DZ+1e-6),N);
+    for(let k=0;k<=kk;k++)set(k,x);return hit;
+  }
+  const[k0,k1]=kr(Math.max(a.z,b.z),Math.min(a.z,b.z));
+  for(let k=k0;k<=k1;k++){const z=-k*DZ;set(k,a.x+(b.x-a.x)*(z-a.z)/(b.z-a.z));}
+  return hit;
+}
+function cutM(pg,S,a,b,T){
+  if(Math.min(a.z,b.z)>=pg.top-1e-6)return false;
+  const R=T.D/2,nx=pg.nx,x0=pg.mn[0],y0=pg.mn[1],H=S.H,M=S.M;let hit=false;
+  const i0=Math.max(0,Math.floor((Math.min(a.x,b.x)-R-x0)/RES)),i1=Math.min(nx-1,Math.ceil((Math.max(a.x,b.x)+R-x0)/RES));
+  const j0=Math.max(0,Math.floor((Math.min(a.y,b.y)-R-y0)/RES)),j1=Math.min(pg.ny-1,Math.ceil((Math.max(a.y,b.y)+R-y0)/RES));
+  const dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy,R2=R*R,zl=Math.min(a.z,b.z);
+  for(let j=j0;j<=j1;j++){const cy=y0+(j+0.5)*RES;for(let i=i0;i<=i1;i++){const cx=x0+(i+0.5)*RES;
+    const t=L2>1e-12?Math.min(Math.max(((cx-a.x)*dx+(cy-a.y)*dy)/L2,0),1):0;
+    const px=a.x+dx*t-cx,py=a.y+dy*t-cy;if(px*px+py*py>R2)continue;
+    const z=L2>1e-12?a.z+(b.z-a.z)*t:zl,id=j*nx+i;
+    if(H[id]>z+1e-4){H[id]=z;M[id]=1;hit=true;}}}
+  if(hit)S.dirty=true;return hit;
+}
+function cutRange(pg,S,k,u0,u1){
+  if(!(k.kind==='move'||k.kind==='arc')||k.rapid||u1<=u0)return false;
+  const T=pg.tools[k.st.tool];if(!T)return false;
+  const p=between(k,u0,u1);let h=false;
+  for(let j=0;j<p.length-1;j++)h=(pg.turn?cutT(pg,S,p[j],p[j+1],T):cutM(pg,S,p[j],p[j+1],T))||h;
+  return h;
+}
+
+function renderImg(pg,S){
+  const nx=pg.nx,ny=pg.ny,H=S.H,M=S.M,d=S.img.data,top=pg.top,bot=pg.bot,span=top-bot;
+  const lx=-0.55,ly=0.55,lz=0.63;
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const id=j*nx+i,h=H[id],p=((ny-1-j)*nx+i)*4;
+    if(h<=bot+1e-3){d[p+3]=0;continue;}
+    const hl=i>0?H[id-1]:h,hr=i<nx-1?H[id+1]:h,hd=j>0?H[id-nx]:h,hu=j<ny-1?H[id+nx]:h;
+    const gx=(Math.max(hr,bot)-Math.max(hl,bot))/(2*RES),gy=(Math.max(hu,bot)-Math.max(hd,bot))/(2*RES);
+    const sh=Math.max(0.12,(-gx*lx-gy*ly+lz)/Math.sqrt(gx*gx+gy*gy+1));
+    const t=(top-h)/span,f=(0.25+0.85*sh)*(1-0.42*t);
+    const c=M[id]?[214,219,223]:[178,183,176];
+    d[p]=Math.min(255,c[0]*f);d[p+1]=Math.min(255,c[1]*f);d[p+2]=Math.min(255,c[2]*f);d[p+3]=255;
+  }
+  S.ic.getContext('2d').putImageData(S.img,0,0);S.dirty=false;
+}
+
+function poly(ctx,V,p,arr,fill,stroke){
+  ctx.beginPath();arr.forEach((q,i)=>{const X=V.pz(p.z+q[0]),Y=V.py(p.x+q[1]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
+}
+function toolT(ctx,V,p,T,col){
+  if(!T)return;
+  if(T.kind==='groove'){const w=T.w;
+    poly(ctx,V,p,[[-1,12],[w+4,12],[w+4,26],[-1,26]],'#3d4348','#5d656c');
+    poly(ctx,V,p,[[0.2,3],[w-0.2,3],[w-0.2,12],[0.2,12]],'#4a5157','#6b737a');
+    poly(ctx,V,p,[[0,0],[w,0],[w,3.2],[0,3.2]],col,'rgba(255,255,255,.5)');return;}
+  if(T.kind==='drill'){const r=T.D/2;
+    poly(ctx,V,p,[[0,-r],[95,-r],[95,r],[0,r]],'#5a6268','#7c848b');
+    ctx.save();ctx.strokeStyle=col;ctx.lineWidth=2;for(let i=0;i<12;i++){const z0=p.z+2+i*8;ctx.beginPath();ctx.moveTo(V.pz(z0),V.py(p.x-r));ctx.lineTo(V.pz(z0+6),V.py(p.x+r));ctx.stroke();}ctx.restore();
+    poly(ctx,V,p,[[0,-r],[1.2,-r],[1.2,r],[0,r]],col,null);return;}
+  const sg=T.kind==='int'?-1:1,a=T.ang*Math.PI/360,hw=3*Math.tan(a),u=[0.766,0.643],v=[-0.643,0.766];
+  const ins=[[0,0],[3*u[0]-hw*v[0],3*u[1]-hw*v[1]],[6*u[0],6*u[1]],[3*u[0]+hw*v[0],3*u[1]+hw*v[1]]].map(q=>[q[0],sg*q[1]]);
+  if(sg>0)poly(ctx,V,p,[[0.9,0.7],[4.8,0.1],[7.6,5.2],[7.6,26],[2.2,26],[2.2,5.4]],'#3d4348','#5d656c');
+  else poly(ctx,V,p,[[2,-1.2],[95,-1.2],[95,-6.5],[2,-6.5]],'#3d4348','#5d656c');
+  poly(ctx,V,p,ins,col,'rgba(255,255,255,.55)');
+  ctx.fillStyle='#1b1e21';ctx.beginPath();ctx.arc(V.pz(p.z+3*u[0]),V.py(p.x+sg*3*u[1]),Math.max(1.5,0.5*V.s),0,7);ctx.fill();
+}
+
+function viewT(pg,W,H,fin){const zr=pg.Lv+(fin?10:16),xt=pg.R+(fin?5:14),xb=-(pg.R+(fin?5:6)),s=Math.min(W/(zr+2),H/(xt-xb)),ox=(W-zr*s)/2,AY=(H-(xt-xb)*s)/2+xt*s;return{s,AY,pz:z=>ox+(8-z)*s,py:x=>AY-x*s};}
+function viewM(pg,W,H,g,fin){const[x0,x1,y0,y1]=fin?[pg.mn[0]-5,pg.mx[0]+5,pg.mn[1]-5,pg.mx[1]+5]:pg.vb,aw=W-g-24,s=Math.min(aw/(x1-x0),(H-28)/(y1-y0)),ox=12+(aw-(x1-x0)*s)/2,oy=14+((H-28)-(y1-y0)*s)/2;return{s,mx:x=>ox+(x-x0)*s,my:y=>oy+(y1-y)*s};}
+
+function drawT(ctx,W,H,pg,S,o){
+  const V=viewT(pg,W,H,o.final),N=pg.N,Ro=S.Ro,Ri=S.Ri,R=pg.R;
+  ctx.fillStyle='#0f1113';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(255,255,255,.035)';ctx.lineWidth=1;
+  for(let z=0;z>=-pg.Lv-8;z-=10){ctx.beginPath();ctx.moveTo(V.pz(z),0);ctx.lineTo(V.pz(z),H);ctx.stroke();}
+  if(!o.final){
+    const zc=-pg.Lv;ctx.fillStyle='#2b2f33';ctx.fillRect(V.pz(zc),0,W-V.pz(zc),H);
+    ctx.fillStyle='#363b40';ctx.fillRect(V.pz(zc),V.py(R+12),V.pz(zc-6)-V.pz(zc),(2*R+24)*V.s);
+    if(o.spin){for(let i=0;i<6;i++){const a=o.phase+i*Math.PI/3,sn=Math.sin(a);if(sn<0.2)continue;ctx.strokeStyle='rgba(255,255,255,'+(0.18*sn).toFixed(3)+')';const y=V.py((R+12)*Math.cos(a));ctx.beginPath();ctx.moveTo(V.pz(zc),y);ctx.lineTo(V.pz(zc-6),y);ctx.stroke();}}
+    const jaw=(x0,x1)=>{ctx.fillStyle='#4a5157';ctx.fillRect(V.pz(zc+10),V.py(x1),V.pz(zc)-V.pz(zc+10),(x1-x0)*V.s);};
+    jaw(R,R+5.5);jaw(-R-5.5,-R);
+  }
+  const g=ctx.createLinearGradient(0,V.py(R),0,V.py(-R));
+  g.addColorStop(0,'#4f555a');g.addColorStop(.16,'#b9bec3');g.addColorStop(.3,'#f1f3f4');g.addColorStop(.5,'#a5abb0');g.addColorStop(.82,'#6a7075');g.addColorStop(1,'#3a3f43');
+  for(const sg of[1,-1]){
+    ctx.beginPath();ctx.moveTo(V.pz(0),0*sg+V.AY);
+    for(let k=0;k<=N;k++)ctx.lineTo(V.pz(-k*DZ),V.py(sg*(Ro[k]>Ri[k]?Ro[k]:0)));
+    for(let k=N;k>=0;k--)ctx.lineTo(V.pz(-k*DZ),V.py(sg*(Ro[k]>Ri[k]?Ri[k]:0)));
+    ctx.closePath();ctx.fillStyle=g;ctx.fill();ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=1;ctx.stroke();
+  }
+  if(o.ghost){
+    const F=o.ghost;ctx.setLineDash([3,4]);ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1;
+    for(const sg of[1,-1])for(const arr of[F.Ro,F.Ri]){let on=false;ctx.beginPath();
+      for(let k=0;k<=N;k++){const ok=F.Ro[k]>F.Ri[k]+0.01&&(arr===F.Ro||F.Ri[k]>0.01);const X=V.pz(-k*DZ),Y=V.py(sg*arr[k]);if(ok){on?ctx.lineTo(X,Y):ctx.moveTo(X,Y);on=true;}else on=false;}
+      ctx.stroke();}
+    ctx.setLineDash([]);
+  }
+  ctx.setLineDash([12,4,3,4]);ctx.strokeStyle='rgba(160,168,175,.5)';ctx.beginPath();ctx.moveTo(V.pz(8),V.AY);ctx.lineTo(V.pz(-pg.Lv),V.AY);ctx.stroke();ctx.setLineDash([]);
+  if(o.trail)trail(ctx,pg,o,q=>[V.pz(q.z),V.py(q.x)]);
+  if(o.p&&o.coolOn){
+    const p=o.p,nz=p.z+10,nx=p.x+(o.T&&o.T.kind==='int'?-12:12);
+    ctx.lineWidth=Math.max(2,V.s*0.35);ctx.setLineDash([4,6]);ctx.lineDashOffset=-o.clock*60;
+    [-1.2,0,1.2].forEach(q=>{ctx.strokeStyle='rgba(95,170,255,.42)';ctx.beginPath();ctx.moveTo(V.pz(nz),V.py(nx));ctx.quadraticCurveTo(V.pz(nz-2+q),V.py(nx+(nx>p.x?-3:3)),V.pz(p.z+0.6+q*0.3),V.py(p.x));ctx.stroke();});
+    ctx.setLineDash([]);ctx.lineDashOffset=0;
+  }
+  if(o.p)toolT(ctx,V,o.p,o.T,o.col);
+  if(o.parts){o.parts.forEach(c=>{ctx.globalAlpha=Math.max(c.l,0);ctx.fillStyle=c.c;ctx.fillRect(V.pz(c.u)-1.4,V.py(c.v)-1.4,2.8,2.8);});ctx.globalAlpha=1;}
+  ctx.fillStyle='#9aa1a7';ctx.font='12px "IBM Plex Sans",sans-serif';ctx.textAlign='left';
+  ctx.fillText(o.final?'Pièce finie, vue en coupe':'Vue en coupe'+(o.ghost?' · pointillés : contour final':''),10,18);
+  if(!o.final){ctx.textAlign='center';ctx.fillText('Mandrin',V.pz(-pg.Lv+5),V.py(R+7));ctx.fillText('Z0',V.pz(0),V.py(R+1.4));}
+}
+function trail(ctx,pg,o,map){
+  const B=pg.blocks,n=Math.min(o.cur,B.length);
+  const line=(pts,rapid,ph)=>{if(pts.length<2)return;ctx.beginPath();pts.forEach((q,i)=>{const[X,Y]=map(q);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);});
+    if(rapid){ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(150,158,165,.55)';ctx.lineWidth=1;}else{ctx.setLineDash([]);ctx.strokeStyle=PAL[ph%5];ctx.lineWidth=1.7;}ctx.stroke();ctx.setLineDash([]);};
+  for(let i=0;i<n;i++){const q=B[i];if(q.kind==='move'||q.kind==='arc')line(q.pts,q.rapid,q.ph);}
+  if(o.cur<B.length){const k=B[o.cur];if(k.kind==='move'||k.kind==='arc')line(between(k,0,o.u),k.rapid,k.ph);}
+}
+function drawM(ctx,W,H,pg,S,o){
+  const gw=o.final?0:78,V=viewM(pg,W,H,gw,o.final),[bx0,by0,bz0]=pg.mn,[bx1,by1]=pg.mx;
+  ctx.fillStyle='#0f1113';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#181b1f';ctx.fillRect(0,0,W-gw,H);
+  ctx.strokeStyle='#121518';ctx.lineWidth=Math.max(3,V.s*2);
+  for(let y=Math.floor(pg.vb[2]/14)*14;y<=pg.vb[3];y+=14){ctx.beginPath();ctx.moveTo(0,V.my(y));ctx.lineTo(W-gw,V.my(y));ctx.stroke();}
+  if(S.dirty)renderImg(pg,S);
+  const X0=V.mx(bx0),Y0=V.my(by1),BW=(bx1-bx0)*V.s,BH=(by1-by0)*V.s;
+  ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(X0+5,Y0+5,BW,BH);
+  ctx.imageSmoothingEnabled=true;ctx.drawImage(S.ic,X0,Y0,BW,BH);
+  ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1;ctx.strokeRect(X0,Y0,BW,BH);
+  if(o.trail)trail(ctx,pg,o,q=>[V.mx(q.x),V.my(q.y)]);
+  if(o.p&&o.T){
+    const p=o.p,r=o.T.D/2*V.s,cx=V.mx(p.x),cy=V.my(p.y),high=p.z>pg.top+3;
+    ctx.save();ctx.globalAlpha=high?0.45:1;
+    ctx.fillStyle=o.col+(high?'33':'66');ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.fill();
+    ctx.strokeStyle=o.col;ctx.lineWidth=2;ctx.stroke();
+    if(o.spin){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1.5;for(let i=0;i<(o.T.kind==='drill'?2:4);i++){const a=o.phase+i*Math.PI*2/(o.T.kind==='drill'?2:4);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a)*r*0.9,cy+Math.sin(a)*r*0.9);ctx.stroke();}}
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(cx,cy,2,0,7);ctx.fill();ctx.restore();
+  }
+  if(o.parts){o.parts.forEach(c=>{ctx.globalAlpha=Math.max(c.l,0);ctx.fillStyle=c.c;ctx.fillRect(V.mx(c.u)-1.4,V.my(c.v)-1.4,2.8,2.8);});ctx.globalAlpha=1;}
+  ctx.fillStyle='#9aa1a7';ctx.font='12px "IBM Plex Sans",sans-serif';ctx.textAlign='left';
+  ctx.fillText(o.final?'Pièce finie, vue de dessus':'Vue de dessus',10,18);
+  ctx.strokeStyle='#c9ced2';ctx.fillStyle='#c9ced2';ctx.lineWidth=1.5;
+  const ax=V.mx(bx0),ay=V.my(by0),L=Math.min(40,BW*0.3);
+  ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+L,ay);ctx.moveTo(ax,ay);ctx.lineTo(ax,ay-L);ctx.stroke();
+  ctx.fillText('X',ax+L+4,ay+4);ctx.fillText('Y',ax-4,ay-L-6);
+  ctx.textAlign='center';ctx.fillStyle='#9aa1a7';
+  ctx.fillText(fr(bx1-bx0,0)+' mm',X0+BW/2,Math.min(Y0+BH+16,H-4));
+  if(!o.final){
+    const gx=W-gw+16,top=pg.top,bot=pg.bot,zhi=top+24,zlo=bot-6,gy=z=>14+(zhi-z)/(zhi-zlo)*(H-28);
+    ctx.fillStyle='#22262a';ctx.fillRect(gx-6,10,gw-20,H-20);
+    ctx.fillStyle='#a5abb0';ctx.fillRect(gx+4,gy(top),22,gy(bot)-gy(top));
+    ctx.fillStyle='#9aa1a7';ctx.textAlign='center';ctx.fillText('Z',gx+15,26);
+    ctx.textAlign='left';ctx.fillText(fr(top,0),gx+28,gy(top)+4);ctx.fillText(fr(bot,0),gx+28,gy(bot)+4);
+    if(o.p&&o.T){const z=Math.min(Math.max(o.p.z,zlo),zhi),y=gy(z),tw=Math.min(18,Math.max(6,o.T.D/2));
+      ctx.fillStyle=o.col;ctx.fillRect(gx+15-tw/2,Math.max(y-46,8),tw,Math.min(46,y-8));
+      ctx.fillStyle='#fff';ctx.fillRect(gx+2,y-1,26,2);
+      if(o.p.z>zhi){ctx.fillStyle='#9aa1a7';ctx.textAlign='center';ctx.fillText('↑',gx+15,40);}}
+  }
+}
+
+const cv=$('cv'),ctx=cv.getContext('2d'),pfc=$('pf'),pctx=pfc.getContext('2d');
+let dpr=1,W=600,H=320,PW=600,PH=280;
+const progs={};let pg=null,S=null,meta=null;
+let cur=0,u=0,run=false,spd=2,stopAt=-1,phase=0,clock=0,showTrail=true,parts=[],lastLi=-1;
+const rows=[];
+function fit(){
+  dpr=window.devicePixelRatio||1;
+  W=cv.clientWidth||600;H=Math.round(Math.max(250,Math.min(W*(pg&&!pg.turn?0.66:0.56),540)));
+  cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+  PW=pfc.clientWidth||600;PH=Math.round(Math.max(220,Math.min(PW*(pg?(pg.turn?(2*pg.R+10)/(pg.Lv+12):0.62):0.45),440)));
+  pfc.style.height=PH+'px';pfc.width=Math.round(PW*dpr);pfc.height=Math.round(PH*dpr);
+  drawFinal();
+}
+function drawFinal(){if(!pg)return;pctx.setTransform(dpr,0,0,dpr,0,0);(pg.turn?drawT:drawM)(pctx,PW,PH,pg,pg.FS,{final:true});}
+const ro=new ResizeObserver(()=>fit());ro.observe(cv);
+
+function seek(t){S=newState(pg);for(let i=0;i<t;i++)cutRange(pg,S,pg.blocks[i],0,1);cur=t;u=0;parts=[];}
+function advance(t){
+  let chip=false;const B=pg.blocks;
+  while(t>0&&cur<B.length){
+    const k=B[cur],rem=(1-u)*k.dur;
+    if(t>=rem){chip=cutRange(pg,S,k,u,1)||chip;t-=rem;u=0;cur++;if(stopAt>=0&&cur>=stopAt){run=false;stopAt=-1;break;}}
+    else{const nu=u+t/k.dur;chip=cutRange(pg,S,k,u,nu)||chip;u=nu;t=0;}
+  }
+  if(cur>=B.length)run=false;
+  return chip;
+}
+const curBlock=()=>pg.blocks[Math.min(cur,pg.blocks.length-1)];
+function curPos(){const k=curBlock();return cur<pg.blocks.length?at(k,u):k.pts[k.pts.length-1];}
+
+function setT(el,v){if(el.textContent!==v)el.textContent=v;}
+function ui(){
+  const B=pg.blocks,k=curBlock(),p=curPos(),done=cur>=B.length,T=pg.tools[k.st.tool];
+  if(pg.turn){setT($('v1'),fr(p.x,3));setT($('v2'),fr(2*p.x,3));}else{setT($('v1'),fr(p.x,3));setT($('v2'),fr(p.y,3));}
+  setT($('v3'),fr(p.z,3));
+  setT($('dt'),T?'T'+k.st.tool+' · '+T.d.split(' ').slice(0,4).join(' ').toLowerCase():'—');
+  setT($('dop'),done?'Programme terminé':k.st.op);
+  const mvk=k.kind==='move'||k.kind==='arc';
+  setT($('dm'),done?'Fin de programme':k.kind==='dwell'?'Temporisation '+fr(k.t,3)+' s':mvk?(k.rapid?'Rapide (FMAX)':k.cyc?'Cycle 200 · plongée '+k.st.feed+' mm/min':(k.kind==='arc'?'Arc CR · ':'')+'Avance F'+k.st.feed+' '+k.st.fu):'Instruction');
+  const sp=k.st.sp&&!done,cl=k.st.cool&&!done;
+  $('dsp').className=sp?'on-led':'off-led';setT($('dsp'),sp?k.st.spc+' · en rotation':'M5 · arrêt');
+  $('dc').className=cl?'on-led':'off-led';setT($('dc'),cl?'M8 · en marche':'M9 · coupé');
+  const el=done?pg.TOT:pg.pre[cur]+u*k.dur;
+  setT($('dpc'),Math.round(100*el/pg.TOT)+' %');
+  pg.phases.forEach((_,i)=>{const b=$('pb'+i);if(b)b.style.width=Math.max(0,Math.min(1,(el-pg.phS[i])/(pg.phT[i]||1)))*100+'%';});
+  const li=done?pg.lines.length-1:k.li;
+  if(li!==lastLi){rows[lastLi]&&rows[lastLi].classList.remove('on');const r=rows[li];if(r){r.classList.add('on');$('lst').scrollTop=r.offsetTop-$('lst').clientHeight/2;}lastLi=li;}
+}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const k=curBlock(),done=cur>=pg.blocks.length,T=pg.tools[k.st.tool];
+  const o={cur,u,trail:showTrail,ghost:pg.turn?pg.FS:null,p:curPos(),T,col:PAL[k.ph%5],spin:k.st.sp&&!done,phase,clock,parts,coolOn:k.st.cool&&!done&&!k.rapid&&(k.kind==='move'||k.kind==='arc'||k.kind==='dwell')};
+  (pg.turn?drawT:drawM)(ctx,W,H,pg,S,o);
+}
+
+function select(id,keep){
+  meta=META.find(m=>m.id===id)||META[0];pg=progs[meta.id];
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===meta.id?'true':'false'));
+  setT($('ptl'),meta.title);setT($('psub'),meta.sub+' · '+pg.lines.length+' lignes');
+  $('l1').textContent='X';$('l2').textContent=pg.turn?'Ø':'Y';$('u1').textContent=pg.turn?'rayon':'mm';$('u2').textContent='mm';
+  $('ph').innerHTML=pg.phases.map((ph,i)=>'<div title="'+esc(ph.op)+'"><span style="background:'+PAL[i%5]+'"></span>'+esc((ph.op||'Opération')+(ph.T&&ph.T.kind==='int'?' int.':'')+' T'+ph.tool)+'<div class="tr"><i id="pb'+i+'" style="background:'+PAL[i%5]+'"></i></div></div>').join('');
+  $('lst').innerHTML=pg.lines.map((t,i)=>{const m=t.match(/^(\d+)\s(.*)$/);return '<div data-li="'+i+'"><span class="no">'+(m?m[1]:'')+'</span>'+(esc(m?m[2]:t)||' ')+'</div>';}).join('');
+  rows.length=0;$('lst').querySelectorAll('[data-li]').forEach(d=>rows[+d.dataset.li]=d);lastLi=-1;
+  $('ops').innerHTML=meta.ops.map((op,i)=>{const ph=pg.phases[i]||{};return '<article class="op"><h3><span class="sw" style="background:'+PAL[i%5]+'"></span>'+esc((ph.op||'Opération')+(ph.T&&ph.T.kind==='int'?' intérieure':''))+'</h3><p class="tl">'+esc(op.tl)+'</p><p class="big">'+esc(op.big)+'</p><p class="bl">'+esc(op.bl)+'</p><p>'+esc(op.p)+'</p></article>';}).join('');
+  $('feat').innerHTML=meta.feat.map(f=>'<dt>'+esc(f[0])+'</dt><dd>'+esc(f[1])+'</dd>').join('');
+  $('notes').innerHTML=meta.notes.join('')+COMMON;
+  try{if(location.hash!=='#'+meta.id)history.replaceState(null,'','#'+meta.id);}catch(e){}
+  if(!keep){seek(0);run=true;stopAt=-1;}
+  fit();
+}
+
+$('lst').addEventListener('click',e=>{
+  const d=e.target.closest('[data-li]');if(!d||!pg)return;
+  let li=+d.dataset.li;while(li<pg.lines.length&&!(li in pg.liBlock))li++;
+  if(li>=pg.lines.length)return;run=false;seek(pg.liBlock[li]);
+});
+$('go').addEventListener('click',()=>{if(!pg)return;if(cur>=pg.blocks.length)seek(0);stopAt=-1;run=true;});
+$('hold').addEventListener('click',()=>{run=false;});
+$('step').addEventListener('click',()=>{if(!pg||cur>=pg.blocks.length)return;stopAt=cur+1;run=true;});
+$('rst').addEventListener('click',()=>{if(!pg)return;run=false;stopAt=-1;seek(0);});
+$('spd').addEventListener('input',e=>{spd=+e.target.value;$('spdv').textContent='×'+String(spd).replace('.',',');});
+$('trail').addEventListener('change',e=>{showTrail=e.target.checked;});
+$('tabs').innerHTML=META.map(m=>'<button type="button" data-id="'+m.id+'" aria-pressed="false">'+esc(m.tab)+' <small>'+esc(m.kind)+'</small></button>').join('');
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&progs[b.dataset.id])select(b.dataset.id);});
+addEventListener('hashchange',()=>{let id='';try{id=location.hash.slice(1);}catch(e){}if(progs[id]&&(!meta||meta.id!==id))select(id);});
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;clock+=dt;
+  if(pg&&S){
+    let chip=false;if(run)chip=advance(dt*spd);
+    const k=curBlock();
+    if(k.st.sp&&cur<pg.blocks.length&&!RM)phase+=dt*(6+3*Math.min(spd,4));
+    if(chip&&!RM&&parts.length<220){const p=curPos(),T=pg.tools[k.st.tool];
+      for(let i=0;i<3;i++){if(pg.turn)parts.push({u:p.z+Math.random()*0.6,v:p.x+(T&&T.kind==='int'?-0.3:0.3),vu:1+Math.random()*4,vv:(T&&T.kind==='int'?-1:1)*(3+Math.random()*6),g:T&&T.kind==='int'?22:-22,l:0.5+Math.random()*0.6,c:Math.random()<0.3?'#e8833a':'#cfd3d6'});
+        else{const a=Math.random()*6.283,r=T?T.D/2:3;parts.push({u:p.x+Math.cos(a)*r,v:p.y+Math.sin(a)*r,vu:Math.cos(a)*(4+Math.random()*8),vv:Math.sin(a)*(4+Math.random()*8),g:0,l:0.4+Math.random()*0.5,c:Math.random()<0.3?'#e8833a':'#cfd3d6'});}}}
+    parts.forEach(c=>{c.u+=c.vu*dt;c.v+=c.vv*dt;c.vv+=c.g*dt;c.l-=dt;});
+    parts=parts.filter(c=>c.l>0);
+    draw();ui();
+  }
+  requestAnimationFrame(frame);
+}
+const boot=d=>{
+  d=d||{};
+  Promise.all(META.map(m=>Promise.resolve(PROGS_TXT[m.file]).then(t=>{if(!t)throw new Error(m.file);progs[m.id]=parse(t);})))
+  .then(()=>{
+    if(d.spd){spd=d.spd;$('spd').value=spd;$('spdv').textContent='×'+String(spd).replace('.',',');}
+    const id=progs[location.hash.slice(1)]?location.hash.slice(1):(d.id&&progs[d.id]?d.id:'axe');
+    select(id);
+    if(d.id===id&&typeof d.cur==='number'&&d.cur>0){seek(Math.min(d.cur,pg.blocks.length));run=false;}
+  })
+  .catch(err=>{setT($('ptl'),'Erreur au chargement : '+err.message);});
+  requestAnimationFrame(frame);
+};
+const h=window.claude&&window.claude.hot;
+if(h&&h.snapshot)h.snapshot(()=>({id:meta&&meta.id,cur,spd}));
+if(h&&h.ready)h.ready(boot);else boot(h&&h.data);
+}
+</script>
+</body>
+</html>
